@@ -8,6 +8,7 @@ It's a fork of [Logitech G923 RPM LED controller](https://github.com/grzesiug/Lo
 
 ## What you need
 - **Wheel:** a Logitech G923 **PlayStation/PC** version. The Xbox/PC version is not supported by this fork.
+  - **Logitech G29: might work, but it's untested.** The plugin also recognizes the G29 (USB ID `046D:C24F`), just like the original plugin did. It sends the same LED command that Logitech wheels with rev LEDs have used since the G27. If you try it on a G29, please [open an issue](../../issues) and say whether it worked.
 - **SimHub:** [SimHub](https://www.simhubdash.com/) on Windows.
 - **Game:** The Crew Motorfest on PC, in **borderless or windowed** mode. Exclusive fullscreen can hide the game from screen capture.
 
