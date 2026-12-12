@@ -1,0 +1,12 @@
+# Build output (publish the DLL as a GitHub Release asset instead)
+build/
+test/bin/
+*.exe
+*.dll
+*.pdb
+
+# Local-only files
+original-backup/
+debug/
+*.png
+*.webp

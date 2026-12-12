@@ -1,0 +1,78 @@
+# G923 rev lights for The Crew Motorfest (SimHub plugin)
+
+Get the **rev LEDs on your Logitech G923 (PlayStation/PC)** working in **The Crew Motorfest on PC**.
+
+Motorfest sends no telemetry to SimHub or any other tool, and it doesn't drive the LEDs itself on PC. This plugin works around that by reading the rev gauge on screen: it measures how far the yellow fill has moved toward the red zone and lights the LEDs from that.
+
+It's a fork of [Logitech G923 RPM LED controller](https://github.com/grzesiug/Logitech-G923-RPM-LED-controller) by Grzegorz Ginalski. All the games that plugin supports keep working exactly as before. Motorfest is added on top.
+
+## What you need
+- **Wheel:** a Logitech G923 **PlayStation/PC** version. The Xbox/PC version is not supported by this fork.
+- **SimHub:** [SimHub](https://www.simhubdash.com/) on Windows.
+- **Game:** The Crew Motorfest on PC, in **borderless or windowed** mode. Exclusive fullscreen can hide the game from screen capture.
+
+## Install
+1. **Download** `G923LedPlugin.dll` from the [Releases](../../releases) page.
+2. **Close SimHub.**
+3. **Copy** the DLL into your SimHub folder (usually `C:\Program Files (x86)\SimHub\`). If the original G923 LED plugin is already there, this replaces it. `HidSharp.dll` already comes with SimHub.
+4. **Quit Logitech G HUB** completely (tray icon → Quit). Otherwise it fights the plugin for the LEDs.
+5. **Start SimHub.** Under Settings → Plugins, make sure **G923 LED Plugin v1.3.3 + Motorfest** is enabled.
+6. **Start Motorfest and drive.** You don't need to pick a game in SimHub for Motorfest.
+
+## How it works
+- **When it reads:** only while Motorfest is the active window and SimHub has no data from a supported game.
+- **What it reads:** a small square of the screen around the rev gauge, about 30 times a second.
+- **The LEDs:** they start at 65% of the redline, all 5 are lit at 95%, and they blink at the redline. That's the same behavior as the original plugin.
+- **Same redline on every car:** the red zone always starts at the same place on the gauge (75% of the scale). The plugin uses that, so the numbers on the dial don't matter. Tested on an F1 car (0–20k) and a Porsche (0–10k).
+- **When the LEDs stay off:** planes, boats, menus, the map and photo mode. None of them show the yellow-and-red rev gauge.
+
+## Anti-cheat
+The plugin **only reads pixels from the screen**, the same way recording or streaming software does. It never opens the game's process, reads its memory or changes its files.
+
+Motorfest uses BattlEye anti-cheat, though, and neither Ubisoft nor BattlEye has said anything about tools like this. **Use it at your own risk.**
+
+## Screen sizes
+Motorfest draws its HUD inside a centered 16:9 frame, even on ultrawide screens, and the plugin finds the gauge the same way.
+
+| Screen | Status |
+|---|---|
+| 3440×1440 (21:9) | Tested in-game |
+| 16:9 (1920×1080, 2560×1440) | Tested offline with screenshots cropped to 16:9 |
+| 16:10 and other screens narrower than 16:9 | Untested |
+
+If the LEDs don't react, see **Settings and troubleshooting** below.
+
+## Settings and troubleshooting
+You can optionally create `Documents\G923LedPlugin-Motorfest\motorfest_gauge.ini`. Copy [`motorfest_gauge.ini`](motorfest_gauge.ini) from this repo, then restart SimHub after any change.
+
+- **See what the plugin sees:** set `Debug = 1`.
+  - It writes a line to `SimHub\Logs\SimHub.txt` every 2 seconds (look for `[Motorfest]`).
+  - It saves a snapshot of the captured gauge every 15 seconds to `Documents\G923LedPlugin-Motorfest\debug\`.
+- **Gauge in a different place:** if the snapshots show the gauge off-center, for example on a 16:10 screen or with a changed HUD, adjust `GaugeX`, `GaugeY` and `GaugeRadius`.
+- **No LEDs at all:** check that G HUB is fully closed, that the game is in borderless mode, and that the plugin is enabled in SimHub.
+
+## Build from source
+No Visual Studio or .NET SDK is needed. The build uses the C# compiler that comes with Windows:
+
+```powershell
+.\build.ps1          # -> build\G923LedPlugin.dll
+.\build.ps1 -Test    # also builds the offline gauge test
+```
+
+The offline test runs the gauge reader on your own screenshots:
+
+```powershell
+test\bin\GaugeTest.exe redline.png high idle.png idle plane.png none
+```
+
+## Files
+- `src/G923LedPlugin.cs`: the plugin, a fork of v1.3.3 (PS/PC only).
+- `src/MotorfestGauge.cs`: the screen-gauge reader.
+- `test/GaugeTest.cs`: the offline test.
+- `motorfest_gauge.ini`: the default settings.
+
+## Credits and license
+- **Original plugin:** [Logitech G923 RPM LED controller](https://github.com/grzesiug/Logitech-G923-RPM-LED-controller) by Grzegorz Ginalski, MIT License.
+- **This fork:** MIT License, see [LICENSE](LICENSE).
+
+Not affiliated with Ubisoft, Logitech or SimHub. The Crew Motorfest is a trademark of Ubisoft.
