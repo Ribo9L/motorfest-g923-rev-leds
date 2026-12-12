@@ -33,7 +33,7 @@ The plugin **only reads pixels from the screen**, the same way recording or stre
 Motorfest uses BattlEye anti-cheat, though, and neither Ubisoft nor BattlEye has said anything about tools like this. **Use it at your own risk.**
 
 ## Screen sizes
-Motorfest draws its HUD inside a centered 16:9 frame, even on ultrawide screens, and the plugin finds the gauge the same way.
+Motorfest draws its HUD inside a centered 16:9 frame, even on ultrawide screens, and the plugin finds the gauge the same way. It looks inside the game's own window, so a smaller window or a second monitor works too (since v1.0.1).
 
 | Screen | Status |
 |---|---|
@@ -51,6 +51,8 @@ You can optionally create `Documents\G923LedPlugin-Motorfest\motorfest_gauge.ini
   - It saves a snapshot of the captured gauge every 15 seconds to `Documents\G923LedPlugin-Motorfest\debug\`.
 - **Gauge in a different place:** if the snapshots show the gauge off-center, for example on a 16:10 screen or with a changed HUD, adjust `GaugeX`, `GaugeY` and `GaugeRadius`.
 - **No LEDs at all:** check that G HUB is fully closed, that the game is in borderless mode, and that the plugin is enabled in SimHub.
+- **HDR:** untested. With HDR on, screen captures can come out with washed-out colors, and the plugin may not recognize the gauge. If the LEDs stay dark, try turning HDR off.
+- **Something covering the gauge:** the plugin reads the screen, so an overlay or another window on top of the rev gauge blocks it.
 
 ## Build from source
 No Visual Studio or .NET SDK is needed. The build uses the C# compiler that comes with Windows:

@@ -8,6 +8,8 @@
 //   The HUD is laid out in a centered 16:9 frame (equal ~5% margins inside that frame on a
 //   21:9 screen). Gauge position as fractions of that frame's height, measured on 3440x1440:
 //   cx = 0.19573 Hf from the frame's left edge, cy = 0.80299 Hf from its top, r = 0.14258 Hf.
+//   The frame is placed inside the game window's client area, so windowed mode and
+//   secondary monitors work too.
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -20,7 +22,7 @@ namespace G923LedPlugin
 {
     public sealed class GaugeConfig
     {
-        public double HudAspect = 16.0 / 9.0; // HUD frame aspect, centered on screen
+        public double HudAspect = 16.0 / 9.0; // HUD frame aspect, centered in the game window
         public double GaugeX = 0.19573;    // fraction of HUD-frame HEIGHT, from the frame's left edge
         public double GaugeY = 0.80299;    // fraction of HUD-frame height, from the frame's top
         public double GaugeRadius = 0.14258; // fraction of HUD-frame height
@@ -28,7 +30,7 @@ namespace G923LedPlugin
         public double RedlineAngle = 67.5;
         public double EndAngle = 135.0;
         public int CaptureHz = 30;
-        public bool Debug = true;          // log values + save a capture PNG now and then
+        public bool Debug = false;         // log values + save a capture PNG now and then
 
         public static GaugeConfig Load(string path)
         {
@@ -43,37 +45,84 @@ namespace G923LedPlugin
                     int eq = line.IndexOf('=');
                     if (eq <= 0) continue;
                     string k = line.Substring(0, eq).Trim().ToLowerInvariant();
-                    string v = line.Substring(eq + 1).Trim();
+                    string v = line.Substring(eq + 1);
+                    int cmt = v.IndexOfAny(new[] { '#', ';' });   // inline comment
+                    if (cmt >= 0) v = v.Substring(0, cmt);
+                    v = v.Trim();
                     double d;
-                    bool isNum = double.TryParse(v, System.Globalization.NumberStyles.Float,
+                    // accept both 0.5 and 0,5 (many locales type a decimal comma)
+                    bool isNum = double.TryParse(v.Replace(',', '.'), System.Globalization.NumberStyles.Float,
                         System.Globalization.CultureInfo.InvariantCulture, out d);
                     switch (k)
                     {
-                        case "hudaspect": if (isNum && d > 0.5) c.HudAspect = d; break;
+                        case "hudaspect": if (isNum) c.HudAspect = d; break;
                         case "gaugex": if (isNum) c.GaugeX = d; break;
                         case "gaugey": if (isNum) c.GaugeY = d; break;
                         case "gaugeradius": if (isNum) c.GaugeRadius = d; break;
                         case "startangle": if (isNum) c.StartAngle = d; break;
                         case "redlineangle": if (isNum) c.RedlineAngle = d; break;
                         case "endangle": if (isNum) c.EndAngle = d; break;
-                        case "capturehz": if (isNum) c.CaptureHz = Math.Max(5, Math.Min(60, (int)d)); break;
+                        case "capturehz": if (isNum && d >= 1 && d <= 1000) c.CaptureHz = Math.Max(5, Math.Min(60, (int)d)); break;
                         case "debug": c.Debug = v == "1" || v.ToLowerInvariant() == "true"; break;
                     }
                 }
             }
             catch { }
+            c.Sanitize();
             return c;
         }
 
-        /// <summary>Gauge center and radius in screen pixels for a screen of sw x sh.</summary>
-        public void Geometry(int sw, int sh, out double cx, out double cy, out double r)
+        /// <summary>Replaces values that cannot work (typos, NaN, reversed angles) with the defaults.</summary>
+        public void Sanitize()
+        {
+            var def = new GaugeConfig();
+            if (!(HudAspect >= 1.0 && HudAspect <= 4.0)) HudAspect = def.HudAspect;
+            if (!(GaugeX >= 0.0 && GaugeX <= 4.0)) GaugeX = def.GaugeX;
+            if (!(GaugeY >= 0.0 && GaugeY <= 1.0)) GaugeY = def.GaugeY;
+            if (!(GaugeRadius >= 0.02 && GaugeRadius <= 0.5)) GaugeRadius = def.GaugeRadius;
+            bool anglesOk = RedlineAngle - StartAngle >= 10.0 && EndAngle - RedlineAngle >= 35.0
+                            && EndAngle - StartAngle <= 360.0;
+            if (!anglesOk) { StartAngle = def.StartAngle; RedlineAngle = def.RedlineAngle; EndAngle = def.EndAngle; }
+        }
+
+        /// <summary>Gauge center and radius in pixels inside a game picture of w x h.</summary>
+        public void Geometry(int w, int h, out double cx, out double cy, out double r)
         {
             double fw, fh, fx, fy;
-            if ((double)sw / sh >= HudAspect) { fh = sh; fw = sh * HudAspect; fx = (sw - fw) / 2.0; fy = 0; }
-            else { fw = sw; fh = sw / HudAspect; fx = 0; fy = (sh - fh) / 2.0; } // narrower than 16:9 (e.g. 16:10): assume letterboxed frame
+            if ((double)w / h >= HudAspect) { fh = h; fw = h * HudAspect; fx = (w - fw) / 2.0; fy = 0; }
+            else { fw = w; fh = w / HudAspect; fx = 0; fy = (h - fh) / 2.0; } // narrower than 16:9 (e.g. 16:10): assume letterboxed frame
             cx = fx + GaugeX * fh;
             cy = fy + GaugeY * fh;
             r = GaugeRadius * fh;
+        }
+    }
+
+    /// <summary>Which screen rectangle to capture, and where the gauge is inside it.</summary>
+    public struct CapturePlan
+    {
+        public bool Valid;
+        public int X, Y, W, H;       // capture rectangle in virtual-screen pixels
+        public double Cx, Cy, R;     // gauge center (relative to X,Y) and radius
+
+        /// <param name="clientX">Screen position of the game window's client area (may be negative on a monitor left of / above the primary one).</param>
+        /// <param name="vx">Virtual screen (all monitors) left, top, width, height.</param>
+        public static CapturePlan Create(GaugeConfig cfg, int clientX, int clientY, int clientW, int clientH,
+            int vx, int vy, int vw, int vh)
+        {
+            var p = new CapturePlan();
+            if (clientW < 480 || clientH < 270) return p;        // minimized, splash screen, dialog...
+            double cx, cy, r;
+            cfg.Geometry(clientW, clientH, out cx, out cy, out r);
+            if (r < 30) return p;
+            double scx = clientX + cx, scy = clientY + cy;
+            int half = (int)Math.Ceiling(r * 1.12);
+            int x0 = Math.Max(vx, (int)Math.Floor(scx - half)), y0 = Math.Max(vy, (int)Math.Floor(scy - half));
+            int x1 = Math.Min(vx + vw, (int)Math.Ceiling(scx + half)), y1 = Math.Min(vy + vh, (int)Math.Ceiling(scy + half));
+            if (x1 - x0 < half || y1 - y0 < half) return p;      // gauge (mostly) off-screen
+            p.Valid = true;
+            p.X = x0; p.Y = y0; p.W = x1 - x0; p.H = y1 - y0;
+            p.Cx = scx - x0; p.Cy = scy - y0; p.R = r;
+            return p;
         }
     }
 
@@ -160,26 +209,29 @@ namespace G923LedPlugin
 
     /// <summary>
     /// Background thread: while TheCrewMotorfest is the foreground window, captures the gauge
-    /// region of the primary screen and publishes the latest GaugeResult.
+    /// region of that window and publishes the latest GaugeResult.
     /// </summary>
     public sealed class MotorfestGaugeReader : IDisposable
     {
         public const string ProcessName = "TheCrewMotorfest";
+        const int FreshMs = 400;        // a reading older than this is ignored
+        const int IdlePollMs = 250;     // how often to look for the game while it is not in front
 
         readonly GaugeConfig _cfg;
         readonly string _debugDir;
         readonly Action<string> _log;
+        readonly Stopwatch _clock = Stopwatch.StartNew(); // monotonic: immune to system clock changes
         Thread _thread;
         volatile bool _running;
 
         readonly object _lock = new object();
         GaugeResult _last;
-        long _lastTicks;
+        long _lastMs = long.MinValue / 2;
         bool _motorfestActive;
 
         int[] _pids = new int[0];
-        DateTime _pidsRefreshed = DateTime.MinValue;
-        DateTime _lastLog = DateTime.MinValue, _lastSnap = DateTime.MinValue;
+        long _pidsRefreshedMs = long.MinValue / 2;
+        long _lastLogMs = long.MinValue / 2, _lastSnapMs = long.MinValue / 2, _lastErrMs = long.MinValue / 2;
 
         public MotorfestGaugeReader(GaugeConfig cfg, string debugDir, Action<string> log)
         {
@@ -215,35 +267,60 @@ namespace G923LedPlugin
             }
         }
 
-        bool Fresh() { return (DateTime.UtcNow.Ticks - _lastTicks) < TimeSpan.FromMilliseconds(400).Ticks; }
+        bool Fresh() { return _clock.ElapsedMilliseconds - _lastMs < FreshMs; }
+
+        /// <summary>Makes the calling thread work in physical pixels whatever the display scaling is.</summary>
+        public static void UsePhysicalPixels()
+        {
+            // per-monitor v2 (Windows 10 1703+), else per-monitor v1; older Windows: keep the process setting
+            try { if (SetThreadDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero) SetThreadDpiAwarenessContext(new IntPtr(-3)); } catch { }
+        }
+
+        /// <summary>
+        /// Captures the gauge area of one window and analyzes it. Returns false when there was
+        /// nothing to capture (window too small, gauge off-screen, capture failed); res is then
+        /// "not visible". Only asks the window manager where the window is: no process access.
+        /// </summary>
+        public static bool ReadWindow(IntPtr hwnd, GaugeConfig cfg, ref byte[] buf, out CapturePlan plan, out GaugeResult res,
+            out int clientW, out int clientH, out int clientX, out int clientY)
+        {
+            plan = new CapturePlan(); res = new GaugeResult();
+            clientW = clientH = clientX = clientY = 0;
+            RECT rc; var origin = new POINT();
+            if (!GetClientRect(hwnd, out rc) || !ClientToScreen(hwnd, ref origin)) return false;
+            clientW = rc.Right - rc.Left; clientH = rc.Bottom - rc.Top; clientX = origin.X; clientY = origin.Y;
+            // SM_XVIRTUALSCREEN.. : bounds of all monitors together
+            plan = CapturePlan.Create(cfg, clientX, clientY, clientW, clientH,
+                GetSystemMetrics(76), GetSystemMetrics(77), GetSystemMetrics(78), GetSystemMetrics(79));
+            if (!plan.Valid) return false;
+            int need = plan.W * plan.H * 4;
+            if (buf == null || buf.Length != need) buf = new byte[need];
+            if (!CaptureRegion(plan.X, plan.Y, plan.W, plan.H, buf)) return false;
+            res = GaugeAnalyzer.Analyze(buf, plan.W * 4, 4, plan.W, plan.H, plan.Cx, plan.Cy, plan.R, cfg);
+            return true;
+        }
 
         void Loop()
         {
-            try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { } // per-monitor v2: physical pixels
-            int periodMs = 1000 / Math.Max(5, _cfg.CaptureHz);
+            UsePhysicalPixels();
+            int periodMs = 1000 / Math.Max(5, Math.Min(60, _cfg.CaptureHz));
             byte[] buf = null;
             while (_running)
             {
-                var t0 = DateTime.UtcNow;
+                long t0 = _clock.ElapsedMilliseconds;
                 bool active = false;
                 try
                 {
-                    active = IsMotorfestForeground();
+                    IntPtr hwnd;
+                    active = IsMotorfestForeground(out hwnd);
                     if (active)
                     {
-                        int sw = GetSystemMetrics(0), sh = GetSystemMetrics(1); // SM_CXSCREEN / SM_CYSCREEN
-                        double cx, cy, r;
-                        _cfg.Geometry(sw, sh, out cx, out cy, out r);
-                        int half = (int)Math.Ceiling(r * 1.12);
-                        int x0 = Math.Max(0, (int)(cx - half)), y0 = Math.Max(0, (int)(cy - half));
-                        int w = Math.Min(sw - x0, half * 2), h = Math.Min(sh - y0, half * 2);
-                        if (buf == null || buf.Length != w * h * 4) buf = new byte[w * h * 4];
-                        if (CaptureRegion(x0, y0, w, h, buf))
-                        {
-                            var res = GaugeAnalyzer.Analyze(buf, w * 4, 4, w, h, cx - x0, cy - y0, r, _cfg);
-                            lock (_lock) { _last = res; _lastTicks = DateTime.UtcNow.Ticks; _motorfestActive = true; }
-                            if (_cfg.Debug) DebugOut(res, buf, w, h, sw, sh);
-                        }
+                        GaugeResult res; CapturePlan plan;
+                        int cw, ch, cx, cy;
+                        bool captured = ReadWindow(hwnd, _cfg, ref buf, out plan, out res, out cw, out ch, out cx, out cy);
+                        // Publish even when nothing could be captured, so the LEDs never show a stale value.
+                        lock (_lock) { _last = res; _lastMs = _clock.ElapsedMilliseconds; _motorfestActive = true; }
+                        if (_cfg.Debug) DebugOut(res, captured ? buf : null, plan, cw, ch, cx, cy);
                     }
                     else
                     {
@@ -252,28 +329,32 @@ namespace G923LedPlugin
                 }
                 catch (Exception ex)
                 {
-                    if ((DateTime.UtcNow - _lastLog).TotalSeconds > 5) { _lastLog = DateTime.UtcNow; _log("[Motorfest] capture error: " + ex.Message); }
+                    long now = _clock.ElapsedMilliseconds;
+                    if (now - _lastErrMs > 5000) { _lastErrMs = now; _log("[Motorfest] capture error: " + ex.Message); }
                 }
-                int sleep = active ? periodMs - (int)(DateTime.UtcNow - t0).TotalMilliseconds : 500;
-                if (sleep > 0) Thread.Sleep(sleep);
+                long elapsed = _clock.ElapsedMilliseconds - t0;
+                int sleep = active ? (int)Math.Max(1, Math.Min(periodMs, periodMs - elapsed)) : IdlePollMs;
+                Thread.Sleep(sleep);
             }
         }
 
-        void DebugOut(GaugeResult res, byte[] buf, int w, int h, int sw, int sh)
+        void DebugOut(GaugeResult res, byte[] buf, CapturePlan plan, int clientW, int clientH, int clientX, int clientY)
         {
-            var now = DateTime.UtcNow;
-            if ((now - _lastLog).TotalSeconds >= 2)
+            long now = _clock.ElapsedMilliseconds;
+            if (now - _lastLogMs >= 2000)
             {
-                _lastLog = now;
+                _lastLogMs = now;
                 _log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                    "[Motorfest] screen={0}x{1} visible={2} cap={3} red={4}/{5} fill={6:F1}deg pct={7:F3}",
-                    sw, sh, res.Visible, res.CapFound, res.RedHits, res.RedSamples, res.FillAngle, res.Pct));
+                    "[Motorfest] window={0}x{1}@{2},{3} capture={4} visible={5} cap={6} red={7}/{8} fill={9:F1}deg pct={10:F3}",
+                    clientW, clientH, clientX, clientY, buf != null ? "ok" : (plan.Valid ? "failed" : "skipped"),
+                    res.Visible, res.CapFound, res.RedHits, res.RedSamples, res.FillAngle, res.Pct));
             }
-            if ((now - _lastSnap).TotalSeconds >= 15)
+            if (buf != null && now - _lastSnapMs >= 15000)
             {
-                _lastSnap = now;
+                _lastSnapMs = now;
                 try
                 {
+                    int w = plan.W, h = plan.H;
                     Directory.CreateDirectory(_debugDir);
                     using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppRgb))
                     {
@@ -292,11 +373,13 @@ namespace G923LedPlugin
             }
         }
 
-        bool IsMotorfestForeground()
+        bool IsMotorfestForeground(out IntPtr hwnd)
         {
-            if ((DateTime.UtcNow - _pidsRefreshed).TotalSeconds > 2)
+            hwnd = IntPtr.Zero;
+            long now = _clock.ElapsedMilliseconds;
+            if (now - _pidsRefreshedMs > 2000)
             {
-                _pidsRefreshed = DateTime.UtcNow;
+                _pidsRefreshedMs = now;
                 var procs = Process.GetProcessesByName(ProcessName); // no handles opened for .Id
                 var ids = new int[procs.Length];
                 for (int i = 0; i < procs.Length; i++) { ids[i] = procs[i].Id; procs[i].Dispose(); }
@@ -307,7 +390,7 @@ namespace G923LedPlugin
             if (fg == IntPtr.Zero) return false;
             uint pid;
             GetWindowThreadProcessId(fg, out pid);
-            foreach (var id in _pids) if (id == (int)pid) return true;
+            foreach (var id in _pids) if (id == (int)pid) { hwnd = fg; return true; }
             return false;
         }
 
@@ -319,12 +402,13 @@ namespace G923LedPlugin
             try
             {
                 memDc = CreateCompatibleDC(screenDc);
+                if (memDc == IntPtr.Zero) return false;
                 var bi = new BITMAPINFO();
                 bi.biSize = 40; // sizeof(BITMAPINFOHEADER)
                 bi.biWidth = w; bi.biHeight = -h; bi.biPlanes = 1; bi.biBitCount = 32; bi.biCompression = 0;
                 IntPtr bits;
                 bmp = CreateDIBSection(screenDc, ref bi, 0, out bits, IntPtr.Zero, 0);
-                if (bmp == IntPtr.Zero) return false;
+                if (bmp == IntPtr.Zero || bits == IntPtr.Zero) return false;
                 old = SelectObject(memDc, bmp);
                 if (!BitBlt(memDc, 0, 0, w, h, screenDc, x, y, 0x00CC0020)) return false; // SRCCOPY
                 GdiFlush();
@@ -349,8 +433,13 @@ namespace G923LedPlugin
             public int bmiColors;
         }
 
+        [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+        [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hWnd, out RECT rect);
+        [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hWnd, ref POINT point);
         [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
         [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
         [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hWnd);

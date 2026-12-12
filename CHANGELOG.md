@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.1 (2026-12-12)
+Bug fixes from a code review. Made with Claude Fable 5.2 (review and fixes) and Claude Opus 5.5.
+
+- **Fixed:** the gauge is now found inside the game's own window instead of assuming fullscreen on the main monitor. Windowed mode and second monitors work, including monitors placed left of or above the main one.
+- **Fixed:** when the gauge can't be captured (window minimized, gauge off-screen, capture failed), the LEDs go dark instead of showing the last reading.
+- **Fixed:** LED commands are only sent when the LEDs change, plus a refresh once a second. Before, an "off" command went to the wheel about 60 times a second while no game was running.
+- **Fixed:** an unplugged wheel is reconnected cleanly. The old connection is released, and "no wheel found" is logged once instead of every 3 seconds.
+- **Fixed:** wheel connections that refused the LED command are now closed instead of left open.
+- **Fixed:** shutting SimHub down while a reconnect was in progress could leave the wheel connection open.
+- **Fixed:** timing uses a steady clock, so changing the Windows clock no longer upsets the readings.
+- **Fixed:** in the settings file, a decimal comma (`0,25`) and comments after a value now work, and impossible values fall back to the defaults instead of breaking the reader.
+- **Changed:** debug mode is off by default.
+- **Tests:** checks for the capture area (windowed, multi-monitor, off-screen), the settings file and the LED steps, plus a mode that replays the plugin's own debug captures.
+
 ## 1.0.0 (2026-12-12)
 First release of the Motorfest fork, based on G923 LED Plugin v1.3.3 by Grzegorz Ginalski.
 
