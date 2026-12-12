@@ -71,6 +71,11 @@ test\bin\GaugeTest.exe redline.png high idle.png idle plane.png none
 - `test/GaugeTest.cs`: the offline test.
 - `motorfest_gauge.ini`: the default settings.
 
+## How this was made
+The Motorfest part of this project was written by **Claude Opus 5.5** (Anthropic's AI model, set to *High* effort) in Claude Code. That covers the screen-gauge reader, the rewritten plugin code, the tests, the build script and these docs. [Ribo9L](https://github.com/Ribo9L) directed it, supplied the screenshots, and tested it in-game on a real G923.
+
+Along the way, Claude measured the gauge geometry from in-game screenshots and confirmed that Motorfest has no usable telemetry. It also confirmed that the game doesn't drive the G923 LEDs itself on PC, even though it ships Logitech's wheel SDK. The original G923 LED plugin it builds on was written by Grzegorz Ginalski.
+
 ## Credits and license
 - **Original plugin:** [Logitech G923 RPM LED controller](https://github.com/grzesiug/Logitech-G923-RPM-LED-controller) by Grzegorz Ginalski, MIT License.
 - **This fork:** MIT License, see [LICENSE](LICENSE).
