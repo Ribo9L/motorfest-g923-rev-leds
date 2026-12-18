@@ -12,6 +12,12 @@ It's a fork of [Logitech G923 RPM LED controller](https://github.com/grzesiug/Lo
 - **SimHub:** [SimHub](https://www.simhubdash.com/) on Windows.
 - **Game:** The Crew Motorfest on PC, in **borderless or windowed** mode. Exclusive fullscreen can hide the game from screen capture.
 
+## Compatibility
+- ✅ Windows 11: tested
+- ❓ Windows 10: should work, untested
+- ❓ Linux (Wine/Proton): untested, screen capture likely won't work without manual setup
+- ❌ macOS: not supported
+
 ## Install
 1. **Download** `G923LedPlugin.dll` from the [Releases](../../releases) page.
 2. **Close SimHub.**
