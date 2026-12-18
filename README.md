@@ -29,7 +29,7 @@ It's a fork of [Logitech G923 RPM LED controller](https://github.com/grzesiug/Lo
 ## How it works
 - **When it reads:** only while Motorfest is the active window and SimHub has no data from a supported game.
 - **What it reads:** a small square of the screen around the rev gauge, about 30 times a second.
-- **The LEDs:** they start at 65% of the redline, all 5 are lit at 95%, and they blink at the redline. That's the same behavior as the original plugin.
+- **The LEDs:** the first one lights at 65% of the redline, and all 5 are lit from about 89%. From 95% they blink. That's the same behavior as the original plugin.
 - **Same redline on every car:** the red zone always starts at the same place on the gauge (75% of the scale). The plugin uses that, so the numbers on the dial don't matter. Tested on an F1 car (0–20k) and a Porsche (0–10k).
 - **When the LEDs stay off:** planes, boats, menus, the map and photo mode. None of them show the yellow-and-red rev gauge.
 
@@ -52,6 +52,7 @@ If the LEDs don't react, see **Settings and troubleshooting** below.
 ## Settings and troubleshooting
 You can optionally create `Documents\G923LedPlugin-Motorfest\motorfest_gauge.ini`. Copy [`motorfest_gauge.ini`](motorfest_gauge.ini) from this repo, then restart SimHub after any change.
 
+- **Check your settings:** when SimHub starts, `SimHub\Logs\SimHub.txt` lists the settings in use (look for `Motorfest gauge reader started`). Any line of the settings file that was ignored or corrected, like a misspelled name or a value out of range, shows up just before it as a warning.
 - **See what the plugin sees:** set `Debug = 1`.
   - It writes a line to `SimHub\Logs\SimHub.txt` every 2 seconds (look for `[Motorfest]`).
   - It saves a snapshot of the captured gauge every 15 seconds to `Documents\G923LedPlugin-Motorfest\debug\`.
@@ -77,6 +78,7 @@ test\bin\GaugeTest.exe redline.png high idle.png idle plane.png none
 ## Files
 - `src/G923LedPlugin.cs`: the plugin, a fork of v1.3.3 (PS/PC only).
 - `src/MotorfestGauge.cs`: the screen-gauge reader.
+- `src/RevLeds.cs`: the LED thresholds and steps, shared by the plugin and the test.
 - `test/GaugeTest.cs`: the offline test.
 - `motorfest_gauge.ini`: the default settings.
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.2 (2026-12-18)
+Bug fixes from a second code review.
+
+- **Fixed:** very large angles in the settings file (like `1e16`) no longer freeze the gauge reader. Each angle must now be between -360 and 360.
+- **Fixed:** when the angles in the settings file don't fit together and it's clear which one is wrong, only that one goes back to its default. Before, all three were reset.
+- **Fixed:** settings-file problems are no longer dropped without a word. At startup the SimHub log lists the settings in use, plus a warning for every line that was ignored or corrected: a misspelled name, a value that isn't a number, or one out of range.
+- **Fixed:** `CaptureHz` above 60 now always means 60. Before, values over 1000 fell back to 30. `Debug` also accepts `yes`/`no` and `on`/`off`.
+- **Fixed:** the README described the LEDs wrong. All 5 are lit from about 89% of the redline, and they blink from 95%. The LED behavior itself hasn't changed.
+- **Tests:** the LED checks now test the plugin's own code, moved to `src/RevLeds.cs`, instead of a copy. The test tool now reports a missing or misspelled expectation, or an image it can't read, as a failure instead of crashing or skipping it. It also handles screenshots narrower than 16:9. New checks for the settings fixes.
+- **Cleanup:** removed unused code.
+
 ## 1.0.1 (2026-12-12)
 Bug fixes from a code review. Made with Claude Fable 5.2 (review and fixes) and Claude Opus 5.5.
 

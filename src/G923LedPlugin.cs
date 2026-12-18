@@ -26,13 +26,12 @@ namespace G923LedPlugin
     public class G923LedPlugin : IPlugin, IDataPlugin
     {
         private const string PluginName = "G923 LED Plugin v1.3.3 + Motorfest";
-        private const string ForkVersion = "1.0.1";
+        private const string ForkVersion = "1.0.2";
 
         private const ushort VID_LOGITECH = 0x046D;
         private static readonly ushort[] SUPPORTED_PIDS_PS = { 0xC266, 0xC24F };
 
-        private const double LED_START_PCT = 0.65;
-        private const double LED_SHIFT_PCT = 0.95;
+        // LED thresholds and steps: see RevLeds.cs
         private const int LED_REFRESH_MS = 1000;   // resend the current LED state this often
 
         private static readonly TimeSpan RECONNECT_COOLDOWN = TimeSpan.FromSeconds(3);
@@ -70,9 +69,14 @@ namespace G923LedPlugin
             try
             {
                 var cfg = GaugeConfig.Load(Path.Combine(DataDir, "motorfest_gauge.ini"));
+                // No full path in the log: it holds the Windows user name, and people share their logs.
+                Log.Info("[" + PluginName + "] " + (cfg.FromFile
+                    ? "Motorfest settings file found (Documents\\G923LedPlugin-Motorfest\\motorfest_gauge.ini)"
+                    : "No Motorfest settings file, using the defaults"));
+                foreach (var w in cfg.Warnings) Log.Warn("[" + PluginName + "] motorfest_gauge.ini: " + w);
                 _gauge = new MotorfestGaugeReader(cfg, Path.Combine(DataDir, "debug"), s => Log.Info("[" + PluginName + "] " + s));
                 _gauge.Start();
-                Log.Info("[" + PluginName + "] Motorfest gauge reader started (debug=" + cfg.Debug + ")");
+                Log.Info("[" + PluginName + "] Motorfest gauge reader started: " + cfg.Describe());
             }
             catch (Exception ex) { Log.Error("[" + PluginName + "] gauge reader failed to start: " + ex.Message); }
         }
@@ -111,7 +115,7 @@ namespace G923LedPlugin
             lock (_deviceLock)
             {
                 if (_psDevice == null) return;
-                if (pct >= LED_SHIFT_PCT)
+                if (pct >= RevLeds.BlinkPct)
                 {
                     _blinkCounter++;
                     if (_blinkCounter >= 5) { _blinkCounter = 0; _isBlinking = !_isBlinking; }
@@ -121,7 +125,7 @@ namespace G923LedPlugin
                 {
                     _blinkCounter = 0;
                     _isBlinking = false;
-                    SendPsLedsUnsafe(RpmToBitmask(pct));
+                    SendPsLedsUnsafe(RevLeds.ToBitmask(pct));
                 }
             }
         }
@@ -222,16 +226,6 @@ namespace G923LedPlugin
                 try { _psDevice.Dispose(); } catch { }
                 _psDevice = null; _lastBitmask = 0xFF;
             }
-        }
-
-        public static byte RpmToBitmask(double pct)
-        {
-            if (!(pct >= LED_START_PCT)) return 0x00; // also covers NaN
-            double progress = (pct - LED_START_PCT) / (LED_SHIFT_PCT - LED_START_PCT);
-            int leds = Math.Max(0, Math.Min(5, (int)Math.Ceiling(Math.Min(progress, 1.0) * 5)));
-            byte mask = 0;
-            for (int i = 0; i < leds; i++) mask |= (byte)(1 << i);
-            return mask;
         }
 
         private void ShutdownPsUnsafe()

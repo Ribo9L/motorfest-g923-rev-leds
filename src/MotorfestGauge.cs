@@ -11,9 +11,11 @@
 //   The frame is placed inside the game window's client area, so windowed mode and
 //   secondary monitors work too.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -32,57 +34,136 @@ namespace G923LedPlugin
         public int CaptureHz = 30;
         public bool Debug = false;         // log values + save a capture PNG now and then
 
+        public const int MinCaptureHz = 5, MaxCaptureHz = 60;
+
+        /// <summary>True if a settings file was found (false: built-in defaults).</summary>
+        public bool FromFile;
+        /// <summary>Settings that were ignored or corrected while loading, to show in the log.</summary>
+        public readonly List<string> Warnings = new List<string>();
+
         public static GaugeConfig Load(string path)
         {
             var c = new GaugeConfig();
             try
             {
                 if (!File.Exists(path)) return c;
+                c.FromFile = true;
+                int lineNo = 0;
                 foreach (var raw in File.ReadAllLines(path))
                 {
+                    lineNo++;
                     var line = raw.Trim();
                     if (line.Length == 0 || line.StartsWith("#") || line.StartsWith(";")) continue;
                     int eq = line.IndexOf('=');
-                    if (eq <= 0) continue;
-                    string k = line.Substring(0, eq).Trim().ToLowerInvariant();
+                    if (eq <= 0) { c.Warnings.Add("line " + lineNo + " ignored, it is not 'Name = value': " + line); continue; }
+                    string name = line.Substring(0, eq).Trim();
                     string v = line.Substring(eq + 1);
                     int cmt = v.IndexOfAny(new[] { '#', ';' });   // inline comment
                     if (cmt >= 0) v = v.Substring(0, cmt);
                     v = v.Trim();
+                    string at = "line " + lineNo + ", " + name + " = " + v + ": ";
                     double d;
                     // accept both 0.5 and 0,5 (many locales type a decimal comma)
-                    bool isNum = double.TryParse(v.Replace(',', '.'), System.Globalization.NumberStyles.Float,
-                        System.Globalization.CultureInfo.InvariantCulture, out d);
-                    switch (k)
+                    bool isNum = double.TryParse(v.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out d)
+                                 && !double.IsNaN(d);
+                    switch (name.ToLowerInvariant())
                     {
-                        case "hudaspect": if (isNum) c.HudAspect = d; break;
-                        case "gaugex": if (isNum) c.GaugeX = d; break;
-                        case "gaugey": if (isNum) c.GaugeY = d; break;
-                        case "gaugeradius": if (isNum) c.GaugeRadius = d; break;
-                        case "startangle": if (isNum) c.StartAngle = d; break;
-                        case "redlineangle": if (isNum) c.RedlineAngle = d; break;
-                        case "endangle": if (isNum) c.EndAngle = d; break;
-                        case "capturehz": if (isNum && d >= 1 && d <= 1000) c.CaptureHz = Math.Max(5, Math.Min(60, (int)d)); break;
-                        case "debug": c.Debug = v == "1" || v.ToLowerInvariant() == "true"; break;
+                        case "hudaspect": c.SetNumber(ref c.HudAspect, isNum, d, at); break;
+                        case "gaugex": c.SetNumber(ref c.GaugeX, isNum, d, at); break;
+                        case "gaugey": c.SetNumber(ref c.GaugeY, isNum, d, at); break;
+                        case "gaugeradius": c.SetNumber(ref c.GaugeRadius, isNum, d, at); break;
+                        case "startangle": c.SetNumber(ref c.StartAngle, isNum, d, at); break;
+                        case "redlineangle": c.SetNumber(ref c.RedlineAngle, isNum, d, at); break;
+                        case "endangle": c.SetNumber(ref c.EndAngle, isNum, d, at); break;
+                        case "capturehz":
+                            if (!isNum) { c.Warnings.Add(at + "not a number, using " + c.CaptureHz); break; }
+                            int hz = (int)Math.Round(Math.Max(MinCaptureHz, Math.Min(MaxCaptureHz, d)));
+                            if (hz != d) c.Warnings.Add(at + "must be a whole number from " + MinCaptureHz + " to " + MaxCaptureHz + ", using " + hz);
+                            c.CaptureHz = hz;
+                            break;
+                        case "debug":
+                            switch (v.ToLowerInvariant())
+                            {
+                                case "1": case "true": case "yes": case "on": c.Debug = true; break;
+                                case "0": case "false": case "no": case "off": c.Debug = false; break;
+                                default: c.Warnings.Add(at + "use 1 (on) or 0 (off), keeping " + (c.Debug ? "1" : "0")); break;
+                            }
+                            break;
+                        default:
+                            c.Warnings.Add(at + "unknown setting, ignored");
+                            break;
                     }
                 }
             }
-            catch { }
+            catch (Exception ex) { c.Warnings.Add("could not read the settings file (" + ex.Message + "), using the defaults for the rest"); }
             c.Sanitize();
             return c;
         }
 
-        /// <summary>Replaces values that cannot work (typos, NaN, reversed angles) with the defaults.</summary>
+        void SetNumber(ref double field, bool isNum, double d, string at)
+        {
+            if (isNum) field = d;
+            else Warnings.Add(at + "not a number, using " + Num(field));
+        }
+
+        /// <summary>
+        /// Replaces values that cannot work (out of range, NaN, angles that don't fit together) with
+        /// the defaults, and notes each change in Warnings.
+        /// </summary>
         public void Sanitize()
         {
             var def = new GaugeConfig();
-            if (!(HudAspect >= 1.0 && HudAspect <= 4.0)) HudAspect = def.HudAspect;
-            if (!(GaugeX >= 0.0 && GaugeX <= 4.0)) GaugeX = def.GaugeX;
-            if (!(GaugeY >= 0.0 && GaugeY <= 1.0)) GaugeY = def.GaugeY;
-            if (!(GaugeRadius >= 0.02 && GaugeRadius <= 0.5)) GaugeRadius = def.GaugeRadius;
-            bool anglesOk = RedlineAngle - StartAngle >= 10.0 && EndAngle - RedlineAngle >= 35.0
-                            && EndAngle - StartAngle <= 360.0;
-            if (!anglesOk) { StartAngle = def.StartAngle; RedlineAngle = def.RedlineAngle; EndAngle = def.EndAngle; }
+            HudAspect = InRange("HudAspect", HudAspect, 1.0, 4.0, def.HudAspect);
+            GaugeX = InRange("GaugeX", GaugeX, 0.0, 4.0, def.GaugeX);
+            GaugeY = InRange("GaugeY", GaugeY, 0.0, 1.0, def.GaugeY);
+            GaugeRadius = InRange("GaugeRadius", GaugeRadius, 0.02, 0.5, def.GaugeRadius);
+            // At most one turn either way. Also keeps the gauge-reading loops short: with huge
+            // values, adding a fraction of a degree no longer changes the angle and they never end.
+            StartAngle = InRange("StartAngle", StartAngle, -360.0, 360.0, def.StartAngle);
+            RedlineAngle = InRange("RedlineAngle", RedlineAngle, -360.0, 360.0, def.RedlineAngle);
+            EndAngle = InRange("EndAngle", EndAngle, -360.0, 360.0, def.EndAngle);
+            if (AnglesFit(StartAngle, RedlineAngle, EndAngle)) return;
+
+            string problem = "StartAngle " + Num(StartAngle) + ", RedlineAngle " + Num(RedlineAngle) + ", EndAngle " + Num(EndAngle)
+                + " don't fit together (RedlineAngle must be at least 10 more than StartAngle, EndAngle at least 35 more than"
+                + " RedlineAngle, and at most 360 more than StartAngle)";
+            // If putting back one default makes them fit, the other two are fine: keep them.
+            bool s = AnglesFit(def.StartAngle, RedlineAngle, EndAngle);
+            bool r = AnglesFit(StartAngle, def.RedlineAngle, EndAngle);
+            bool e = AnglesFit(StartAngle, RedlineAngle, def.EndAngle);
+            if ((s ? 1 : 0) + (r ? 1 : 0) + (e ? 1 : 0) == 1)
+            {
+                if (s) { StartAngle = def.StartAngle; Warnings.Add(problem + ", using the default StartAngle " + Num(StartAngle)); }
+                else if (r) { RedlineAngle = def.RedlineAngle; Warnings.Add(problem + ", using the default RedlineAngle " + Num(RedlineAngle)); }
+                else { EndAngle = def.EndAngle; Warnings.Add(problem + ", using the default EndAngle " + Num(EndAngle)); }
+            }
+            else
+            {
+                StartAngle = def.StartAngle; RedlineAngle = def.RedlineAngle; EndAngle = def.EndAngle;
+                Warnings.Add(problem + ", using the default angles");
+            }
+        }
+
+        static bool AnglesFit(double start, double redline, double end)
+        {
+            return redline - start >= 10.0 && end - redline >= 35.0 && end - start <= 360.0;
+        }
+
+        double InRange(string name, double v, double lo, double hi, double def)
+        {
+            if (v >= lo && v <= hi) return v;   // false for NaN too
+            Warnings.Add(name + " " + Num(v) + " is outside " + Num(lo) + " to " + Num(hi) + ", using the default " + Num(def));
+            return def;
+        }
+
+        static string Num(double v) { return v.ToString("G6", CultureInfo.InvariantCulture); }
+
+        /// <summary>The settings in use, for the log.</summary>
+        public string Describe()
+        {
+            return "HudAspect " + Num(HudAspect) + ", GaugeX " + Num(GaugeX) + ", GaugeY " + Num(GaugeY)
+                + ", GaugeRadius " + Num(GaugeRadius) + ", StartAngle " + Num(StartAngle) + ", RedlineAngle " + Num(RedlineAngle)
+                + ", EndAngle " + Num(EndAngle) + ", CaptureHz " + CaptureHz + ", Debug " + (Debug ? "1" : "0");
         }
 
         /// <summary>Gauge center and radius in pixels inside a game picture of w x h.</summary>
@@ -252,9 +333,6 @@ namespace G923LedPlugin
             _thread = null;
         }
 
-        /// <summary>True while Motorfest is in front (even if the gauge is hidden).</summary>
-        public bool MotorfestActive { get { lock (_lock) return _motorfestActive && Fresh(); } }
-
         /// <summary>Latest fraction of redline if the gauge is visible and the value is fresh.</summary>
         public bool TryGetPct(out double pct)
         {
@@ -303,7 +381,7 @@ namespace G923LedPlugin
         void Loop()
         {
             UsePhysicalPixels();
-            int periodMs = 1000 / Math.Max(5, Math.Min(60, _cfg.CaptureHz));
+            int periodMs = 1000 / Math.Max(GaugeConfig.MinCaptureHz, Math.Min(GaugeConfig.MaxCaptureHz, _cfg.CaptureHz));
             byte[] buf = null;
             while (_running)
             {
