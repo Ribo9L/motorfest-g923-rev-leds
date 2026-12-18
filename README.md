@@ -29,7 +29,7 @@ It's a fork of [Logitech G923 RPM LED controller](https://github.com/grzesiug/Lo
 ## How it works
 - **When it reads:** only while Motorfest is the active window and SimHub has no data from a supported game.
 - **What it reads:** a small square of the screen around the rev gauge, about 30 times a second.
-- **The LEDs:** they start at 65% of the redline, all 5 are lit at 95%, and they blink at the redline. That's the same behavior as the original plugin.
+- **The LEDs:** the first one lights at 65% of the redline, and all 5 are lit from about 89%. From 95% they blink. That's the same behavior as the original plugin.
 - **Same redline on every car:** the red zone always starts at the same place on the gauge (75% of the scale). The plugin uses that, so the numbers on the dial don't matter. Tested on an F1 car (0–20k) and a Porsche (0–10k).
 - **When the LEDs stay off:** planes, boats, menus, the map and photo mode. None of them show the yellow-and-red rev gauge.
 
@@ -37,6 +37,17 @@ It's a fork of [Logitech G923 RPM LED controller](https://github.com/grzesiug/Lo
 The plugin **only reads pixels from the screen**, the same way recording or streaming software does. It never opens the game's process, reads its memory or changes its files.
 
 Motorfest uses BattlEye anti-cheat, though, and neither Ubisoft nor BattlEye has said anything about tools like this. **Use it at your own risk.**
+
+## Privacy
+- The plugin only captures a **small square of the screen around the rev gauge** (about 460×460 pixels on a 1440p screen), not your whole screen, and only while Motorfest is the active window. Anything on top of the gauge at that spot, like a notification, ends up in the capture too.
+- Captures **only exist in memory**. Each one is turned into a single number (how full the rev gauge is), and the next capture overwrites it.
+- **Nothing leaves your PC.** The plugin has no network code at all: no internet, no telemetry, no updates. The only thing it sends anywhere is LED commands to your wheel over USB.
+- **What it saves:** a few lines in SimHub's own log (`SimHub\Logs\SimHub.txt`): at startup (version and the settings in use), when the wheel connects, and when something goes wrong. No screen content goes in there. With `Debug = 1` it also:
+  - writes a line every 2 seconds with the game window's size and position and the gauge reading
+  - saves a snapshot of the captured square every 15 seconds to `Documents\G923LedPlugin-Motorfest\debug\`, keeping only the 10 newest
+
+  Debug is off by default.
+- It's open source, so anyone can check this in the [`src`](src) folder. The screen capture is in `src/MotorfestGauge.cs`. To be sure the DLL matches the code, build it yourself (see **Build from source**).
 
 ## Screen sizes
 Motorfest draws its HUD inside a centered 16:9 frame, even on ultrawide screens, and the plugin finds the gauge the same way. It looks inside the game's own window, so a smaller window or a second monitor works too (since v1.0.1).
@@ -52,6 +63,7 @@ If the LEDs don't react, see **Settings and troubleshooting** below.
 ## Settings and troubleshooting
 You can optionally create `Documents\G923LedPlugin-Motorfest\motorfest_gauge.ini`. Copy [`motorfest_gauge.ini`](motorfest_gauge.ini) from this repo, then restart SimHub after any change.
 
+- **Check your settings:** when SimHub starts, `SimHub\Logs\SimHub.txt` lists the settings in use (look for `Motorfest gauge reader started`). Any line of the settings file that was ignored or corrected, like a misspelled name or a value out of range, shows up just before it as a warning.
 - **See what the plugin sees:** set `Debug = 1`.
   - It writes a line to `SimHub\Logs\SimHub.txt` every 2 seconds (look for `[Motorfest]`).
   - It saves a snapshot of the captured gauge every 15 seconds to `Documents\G923LedPlugin-Motorfest\debug\`.
@@ -77,6 +89,7 @@ test\bin\GaugeTest.exe redline.png high idle.png idle plane.png none
 ## Files
 - `src/G923LedPlugin.cs`: the plugin, a fork of v1.3.3 (PS/PC only).
 - `src/MotorfestGauge.cs`: the screen-gauge reader.
+- `src/RevLeds.cs`: the LED thresholds and steps, shared by the plugin and the test.
 - `test/GaugeTest.cs`: the offline test.
 - `motorfest_gauge.ini`: the default settings.
 

@@ -24,7 +24,7 @@ New-Item -ItemType Directory -Force (Join-Path $root 'build') | Out-Null
     /out:"$root\build\G923LedPlugin.dll" `
     /r:"$SimHub\SimHub.Plugins.dll" /r:"$SimHub\GameReaderCommon.dll" /r:"$SimHub\log4net.dll" /r:"$SimHub\HidSharp.dll" `
     /r:System.dll /r:System.Core.dll /r:System.Drawing.dll `
-    "$root\src\G923LedPlugin.cs" "$root\src\MotorfestGauge.cs"
+    "$root\src\G923LedPlugin.cs" "$root\src\MotorfestGauge.cs" "$root\src\RevLeds.cs"
 if ($LASTEXITCODE -ne 0) { throw "Plugin build failed" }
 Write-Host "Built $root\build\G923LedPlugin.dll"
 
@@ -32,7 +32,7 @@ if ($Test) {
     New-Item -ItemType Directory -Force (Join-Path $root 'test\bin') | Out-Null
     & $csc /nologo /target:exe /platform:anycpu /out:"$root\test\bin\GaugeTest.exe" `
         /r:System.dll /r:System.Drawing.dll /r:"$fw\WPF\PresentationCore.dll" /r:"$fw\WPF\WindowsBase.dll" /r:System.Xaml.dll `
-        "$root\test\GaugeTest.cs" "$root\src\MotorfestGauge.cs"
+        "$root\test\GaugeTest.cs" "$root\src\MotorfestGauge.cs" "$root\src\RevLeds.cs"
     if ($LASTEXITCODE -ne 0) { throw "Test build failed" }
     Write-Host "Built $root\test\bin\GaugeTest.exe"
     Write-Host 'Run: test\bin\GaugeTest.exe <screenshot> <none|idle|high|min-max> [...]'
