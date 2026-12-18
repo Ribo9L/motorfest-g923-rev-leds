@@ -38,6 +38,17 @@ The plugin **only reads pixels from the screen**, the same way recording or stre
 
 Motorfest uses BattlEye anti-cheat, though, and neither Ubisoft nor BattlEye has said anything about tools like this. **Use it at your own risk.**
 
+## Privacy
+- The plugin only captures a **small square of the screen around the rev gauge** (about 460×460 pixels on a 1440p screen), not your whole screen, and only while Motorfest is the active window. Anything on top of the gauge at that spot, like a notification, ends up in the capture too.
+- Captures **only exist in memory**. Each one is turned into a single number (how full the rev gauge is), and the next capture overwrites it.
+- **Nothing leaves your PC.** The plugin has no network code at all: no internet, no telemetry, no updates. The only thing it sends anywhere is LED commands to your wheel over USB.
+- **What it saves:** a few lines in SimHub's own log (`SimHub\Logs\SimHub.txt`): at startup (version and the settings in use), when the wheel connects, and when something goes wrong. No screen content goes in there. With `Debug = 1` it also:
+  - writes a line every 2 seconds with the game window's size and position and the gauge reading
+  - saves a snapshot of the captured square every 15 seconds to `Documents\G923LedPlugin-Motorfest\debug\`, keeping only the 10 newest
+
+  Debug is off by default.
+- It's open source, so anyone can check this in the [`src`](src) folder. The screen capture is in `src/MotorfestGauge.cs`. To be sure the DLL matches the code, build it yourself (see **Build from source**).
+
 ## Screen sizes
 Motorfest draws its HUD inside a centered 16:9 frame, even on ultrawide screens, and the plugin finds the gauge the same way. It looks inside the game's own window, so a smaller window or a second monitor works too (since v1.0.1).
 
